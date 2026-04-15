@@ -28,6 +28,7 @@ import {
   getDynamicHeightReflowChanges,
 } from '../helper.js';
 import { theme } from 'antd';
+import FindInput from '../FindInput.js';
 
 const _cache = new Map<string | number, unknown>();
 
@@ -51,12 +52,17 @@ const Preview = ({
   size,
   onChangeInput,
   onPageChange,
+  nextButton,
 }: Omit<PreviewProps, 'domContainer'> & {
   onChangeInput?: (args: { index: number; value: string; name: string }) => void;
   onPageChange?: (pageInfo: { currentPage: number; totalPages: number }) => void;
+  /** Show the "Jump to Empty Input" floating button. */
+  nextButton?: boolean;
   size: Size;
 }) => {
   const { token } = theme.useToken();
+  // ID of the empty input most recently found by FindInput (highlighted in red)
+  const [emptySchemaId, setEmptySchemaId] = useState('');
 
   const font = useContext(FontContext);
   const options = useContext(OptionsContext);
@@ -243,20 +249,28 @@ const Preview = ({
     return <ErrorScreen size={size} error={error} />;
   }
 
+  // Shared by CtlBar and FindInput to scroll to a page
+  const updatePageCursor = (p: number) => {
+    if (!containerRef.current) return;
+    containerRef.current.scrollTop = getPagesScrollTopByIndex(pageSizes, p, displayScale);
+    setPageCursor(p);
+    if (onPageChange) {
+      onPageChange({ currentPage: p, totalPages: schemasList.length });
+    }
+  };
+
+  const getSchemaHighlight = (schema: SchemaForUI): string => {
+    if (schema.readOnly) return 'transparent';
+    return schema.id === emptySchemaId ? '2px solid red' : `1px dashed ${token.colorPrimary}`;
+  };
+
   return (
     <Root size={size} scale={displayScale}>
       <CtlBar
         size={size}
         pageCursor={pageCursor}
         pageNum={schemasList.length}
-        setPageCursor={(p) => {
-          if (!containerRef.current) return;
-          containerRef.current.scrollTop = getPagesScrollTopByIndex(pageSizes, p, displayScale);
-          setPageCursor(p);
-          if (onPageChange) {
-            onPageChange({ currentPage: p, totalPages: schemasList.length });
-          }
-        }}
+        setPageCursor={updatePageCursor}
         zoomLevel={zoomLevel}
         setZoomLevel={setZoomLevel}
         zoomMode={zoomMode}
@@ -269,6 +283,16 @@ const Preview = ({
         unitNum={inputs.length}
         setUnitCursor={setUnitCursor}
       />
+      {nextButton ? (
+        <FindInput
+          schemasList={schemasList}
+          input={input}
+          foundInput={(page: number, schemaId: string) => {
+            updatePageCursor(page);
+            setEmptySchemaId(schemaId);
+          }}
+        />
+      ) : null}
       <div
         ref={containerRef}
         onPointerDown={(event) => {
@@ -278,7 +302,7 @@ const Preview = ({
             setActiveSchemaId(null);
           }
         }}
-        style={{ ...size, position: 'relative', overflow: 'auto' }}
+        style={{ ...size, position: 'relative', overflow: 'auto', scrollBehavior: 'smooth' }}
       >
         <Paper
           paperRefs={paperRefs}
@@ -287,6 +311,7 @@ const Preview = ({
           schemasList={schemasList}
           pageSizes={pageSizes}
           backgrounds={backgrounds}
+          pageCursor={pageCursor}
           renderSchema={({ schema, index, pageIndex }) => {
             const hasInputValue = Boolean(
               input && Object.prototype.hasOwnProperty.call(input, schema.name),
@@ -318,9 +343,7 @@ const Preview = ({
                   const args = Array.isArray(arg) ? arg : [arg];
                   void handleOnChangeRenderer(args, schema);
                 }}
-                outline={
-                  isForm && !schema.readOnly ? `1px dashed ${token.colorPrimary}` : 'transparent'
-                }
+                outline={isForm ? getSchemaHighlight(schema) : 'transparent'}
                 scale={renderScale}
                 isActive={isForm && activeSchemaId === schema.id}
                 onChangeActiveSchemaId={isForm ? setActiveSchemaId : undefined}

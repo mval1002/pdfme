@@ -91,6 +91,7 @@ class Form extends PreviewUI {
               this.onPageChangeCallback(pageInfo);
             }
           }}
+          nextButton={true}
         />
       </AppContextProvider>,
     );

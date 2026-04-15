@@ -10,6 +10,8 @@ const Paper = (props: {
   schemasList: SchemaForUI[][];
   pageSizes: Size[];
   backgrounds: string[];
+  /** When set, only pages within ±3 of this page get their background image (perf on long documents). */
+  pageCursor?: number;
   renderPaper: (arg: { index: number; paperSize: Size }) => ReactNode;
   /** index: the schema's position across all pages; pageIndex: the page it is on (0-based). */
   renderSchema: (arg: { index: number; pageIndex: number; schema: SchemaForUI }) => ReactNode;
@@ -22,6 +24,7 @@ const Paper = (props: {
     schemasList,
     pageSizes,
     backgrounds,
+    pageCursor,
     renderPaper,
     renderSchema,
     hasRulers,
@@ -32,6 +35,11 @@ const Paper = (props: {
   if (pageSizes.length !== backgrounds.length || pageSizes.length !== schemasList.length) {
     return null;
   }
+
+  const inRange = (index: number) =>
+    typeof pageCursor !== 'number' ||
+    Number.isNaN(pageCursor) ||
+    (pageCursor >= index - 3 && pageCursor <= index + 3);
 
   return (
     <div
@@ -89,7 +97,7 @@ const Paper = (props: {
               top: `${pageTop}px`,
               left: leftCenteringIndent,
               position: 'relative',
-              backgroundImage: `url(${background})`,
+              backgroundImage: inRange(paperIndex) ? `url(${background})` : '',
               backgroundSize: `${paperSize.width}px ${paperSize.height}px`,
               ...paperSize,
             }}
